@@ -93,8 +93,13 @@ app.use((req, res, next) => {
 // Static files (for receipt uploads)
 app.use('/uploads', express.static(join(__dirname, 'uploads')))
 
-// Health check (also touches Aiven DB so external monitors / keep-alives keep PG warm)
+// Health check (only touches DB when DB_KEEP_ALIVE=true or ?db=true so Neon can scale to zero)
 const healthHandler = async (req, res) => {
+  const checkDb = process.env.DB_KEEP_ALIVE === 'true' || req.query.db === 'true'
+  if (!checkDb) {
+    return res.json({ status: 'OK', db: 'lazy', timestamp: new Date().toISOString() })
+  }
+
   try {
     await pool.query('SELECT 1')
     res.json({ status: 'OK', db: 'connected', timestamp: new Date().toISOString() })

@@ -303,21 +303,27 @@ export function startMonthlySummaryCron() {
   console.log('📅 Monthly summary cron scheduled (1st of month 09:00 SAST)')
 }
 
-// ─── ⑤ Aiven DB & Render Keep-Alive Heartbeat - runs every 4 minutes ───────────
+// ─── ⑤ DB & Render Keep-Alive Heartbeat ───────────────────────────────────────
 export function startDatabaseKeepAliveCron() {
-  // 1. Ping Aiven PostgreSQL every 4 minutes so it never sleeps due to inactivity
-  cron.schedule('*/4 * * * *', async () => {
-    try {
-      await pool.query('SELECT 1')
-    } catch (err) {
-      console.warn('⚠️ [KEEP-ALIVE] DB ping warning:', err.message)
-    }
-  })
+  // 1. Only ping the DB every 4 minutes when DB_KEEP_ALIVE=true (e.g. Aiven).
+  //    Leave unset/false for Neon so it can scale to zero and save free compute hours.
+  if (process.env.DB_KEEP_ALIVE === 'true') {
+    cron.schedule('*/4 * * * *', async () => {
+      try {
+        await pool.query('SELECT 1')
+      } catch (err) {
+        console.warn('⚠️ [KEEP-ALIVE] DB ping warning:', err.message)
+      }
+    })
+    console.log('💓 DB keep-alive heartbeat scheduled (every 4 minutes)')
+  } else {
+    console.log('💤 DB keep-alive disabled (scale-to-zero friendly; set DB_KEEP_ALIVE=true to enable)')
+  }
 
-  // 2. If hosted on Render (RENDER_EXTERNAL_URL is auto-set by Render) or BACKEND_URL is set,
-  // self-ping /health every 10 minutes so the Node process and DB stay warm 24/7
+  // 2. Only self-ping /health when RENDER_KEEP_ALIVE=true.
+  //    By default, let Render sleep when idle so it doesn't burn through the 750 free hours/month.
   const externalUrl = process.env.RENDER_EXTERNAL_URL || process.env.BACKEND_URL
-  if (externalUrl) {
+  if (process.env.RENDER_KEEP_ALIVE === 'true' && externalUrl) {
     cron.schedule('*/10 * * * *', async () => {
       try {
         const cleanUrl = externalUrl.replace(/\/$/, '')
@@ -327,9 +333,9 @@ export function startDatabaseKeepAliveCron() {
       }
     })
     console.log(`💓 Self-keep-alive ping active for ${externalUrl}/health (every 10m)`)
+  } else {
+    console.log('💤 Render self-keep-alive disabled (set RENDER_KEEP_ALIVE=true to enable)')
   }
-
-  console.log('💓 Aiven PostgreSQL keep-alive heartbeat scheduled (every 4 minutes)')
 }
 
 export function startAllCrons() {

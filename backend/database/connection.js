@@ -7,11 +7,13 @@ process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
 
 const { Pool } = pg
 
+const keepDbWarm = process.env.DB_KEEP_ALIVE === 'true'
+
 const basePoolOptions = {
-  max: 8,                         // Optimal for Aiven free tier connection limits
-  min: 1,                         // Keep at least 1 warm connection in the pool
-  idleTimeoutMillis: 25000,       // Recycle idle connections before Aiven's load balancer drops them
-  connectionTimeoutMillis: 20000, // Allow up to 20s if Aiven is waking up
+  max: 8,                         // Optimal for free-tier Postgres connection limits
+  min: keepDbWarm ? 1 : 0,        // Allow Neon to scale to zero when idle unless DB_KEEP_ALIVE=true
+  idleTimeoutMillis: 25000,       // Recycle idle connections before load balancer drops them
+  connectionTimeoutMillis: 20000, // Allow up to 20s if DB is waking up
   keepAlive: true,
   keepAliveInitialDelayMillis: 5000,
 }
